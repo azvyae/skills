@@ -7,6 +7,8 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
@@ -91,6 +93,17 @@ fun rubberBandInverse(offset: Double, d: Double, c: Double = 0.55): Double {
 /** Content speed / finger speed at finger distance [x]. */
 fun rubberBandSlope(x: Double, d: Double, c: Double = 0.55): Double =
     if (abs(d) < Math.ulp(1.0)) 0.0 else c / (c * abs(x) / d + 1).pow(2)
+
+/** Position and velocity [t] seconds after a throw, slowing like UIScrollView. */
+fun decay(from: Double, velocity: Double, t: Double, rate: Double = 0.998): SpringState {
+    val k = -1000 * ln(rate)
+    val left = exp(-k * max(0.0, t))
+    return SpringState(from + velocity / k * (1 - left), velocity * left)
+}
+
+/** Where a throw would come to rest. Pick the snap point nearest to this. */
+fun project(from: Double, velocity: Double, rate: Double = 0.998): Double =
+    from + velocity / 1000 * rate / (1 - rate)
 
 /** The limits of something draggable, e.g. a sheet between two heights. [viewport] is the size on that axis. */
 data class SmoothBounds(val min: Double, val max: Double, val viewport: Double) {

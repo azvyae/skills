@@ -1,72 +1,99 @@
 # Web
 
-Copy `core/smooth.js` and `core/web.js` (and `core/smooth.css` if needed) into the project. No dependencies.
+Copy `core/smooth.js`, `core/ios.js` and `core/web.js` (and `core/smooth.css` if needed) into the project. No dependencies.
 
 | Situation | Use |
 |---|---|
 | Can be dragged, toggled, reversed | `createSpringValue` |
+| Page push, alert, menu, zoom, sheet | `createSpringValue` from 0 to 1 with a row of `ios.js`, drawn as `ios-interactions.md` describes |
 | Entrance, hover, one-shot | `smooth.css` |
 | Same, but the main thread is busy | `springKeyframes` + `element.animate()` |
 | Project already has Motion / GSAP / react-spring | Settings at the end of this file |
 
 ## Draggable surface (sheet, drawer, slider)
 
-This is the full mechanism. Change the axis, limits and targets, keep the four handovers.
+This is the full mechanism. Change the axis, limits and targets, keep the handovers.
 
 ```js
-import { boundedPosition, unboundedPosition, boundedVelocity } from './smooth.js';
+import { project } from './smooth.js';
+import { ios } from './ios.js';
 import { createSpringValue, createVelocityTracker } from './web.js';
 
-const min = 0;                       // open
-const max = 420;                     // closed
-const viewport = () => innerHeight;  // d: the size of the screen on this axis, not of the element
+const open = 0;
+const closed = 420;
 const speed = createVelocityTracker();
-const y = createSpringValue(max, (v) => {
+const y = createSpringValue(closed, (v) => {
   sheet.style.transform = `translate3d(0, ${v}px, 0)`;
-});
+}, { min: open, max: closed, viewport: () => innerHeight }); // the size of the screen, not of the sheet
 
-let raw = 0;    // finger position, never limited
-let offset = 0; // finger to content
+let from = null; // where the finger was when the drag began
 
 sheet.addEventListener('pointerdown', (e) => {
   sheet.setPointerCapture(e.pointerId);
-  const { x } = y.read();            // where it is right now, even mid-flight
-  y.set(x);
-  raw = unboundedPosition(x, min, max, viewport());
-  offset = raw - e.clientY;
+  from = e.clientY;
+  y.hold();                          // freeze where it is right now, even mid-flight
   speed.reset();
-  speed.add(raw);
+  speed.add(e.clientY);
 });
 
 sheet.addEventListener('pointermove', (e) => {
-  if (!sheet.hasPointerCapture(e.pointerId)) return;
-  raw = e.clientY + offset;
-  speed.add(raw);
-  y.set(boundedPosition(raw, min, max, viewport()));
+  if (from === null) return;
+  speed.add(e.clientY);
+  y.drag(e.clientY - from);          // 1:1 inside the limits, rubber band outside
 });
 
 const release = () => {
-  const v = boundedVelocity(speed.read(), raw, min, max, viewport());
-  const nearest = y.read().x > (min + max) / 2 ? max : min;
-  const target = Math.abs(v) > 500 ? (v > 0 ? max : min) : nearest; // a flick wins over position
-  y.to(target, { velocity: v });
+  if (from === null) return;
+  from = null;
+  const v = speed.read();
+  const target = project(y.x, v, 0.99) > (open + closed) / 2 ? closed : open; // where the throw would end
+  y.to(target, { fingerVelocity: v, spring: Math.abs(v) > 1008 ? ios.sheetFlick : ios.sheet });
 };
 sheet.addEventListener('pointerup', release);
 sheet.addEventListener('pointercancel', release);
 
-closeButton.addEventListener('click', () => y.to(max)); // mid-flight is fine: it keeps its speed
+closeButton.addEventListener('click', () => y.to(closed, { spring: ios.sheet })); // mid-flight is fine
 ```
 
 ```css
 .sheet { touch-action: none; will-change: transform; } /* without touch-action the browser takes the drag */
 ```
 
+- A list that scrolls: `y.fling(v)` instead of `y.to(...)`. It coasts and bounces at `min` and `max`.
+- With GSAP, pass `{ ticker: gsap.ticker }` so both run in one frame loop.
+- **A tap belongs to the button that was touched.** If the button moves between touch and lift, the browser sends the click to something else or to nothing, so quick taps during a transition get lost. Remember the button on `pointerdown`, and on `pointerup` within about 45 px call its `click()` yourself if no click arrived.
 - Use `touch-action: pan-y` for a horizontal carousel, so the page can still scroll.
 - For 2D, use one value per axis, with the width as `d` for x and the height for y.
 - For opacity or scale, pass `{ epsilon: 0.001 }`. The default of 0.1 is for pixels.
 - `createSpringValue` jumps to the target when the user prefers reduced motion.
 
 **React / Vue / Svelte:** create the value once (`useRef`, `onMounted`, `onMount`), write to the DOM node in `onChange`, call `stop()` on unmount. Do not put the number in component state: that renders 120 times a second.
+
+## One number, many properties
+
+Most iOS transitions are one spring value drawn as several properties, so they can never drift apart. An alert:
+
+```js
+let closing = false;
+const alert = createSpringValue(0, (p) => {
+  box.style.opacity = shade.style.opacity = Math.min(1, Math.max(0, p));
+  if (!closing) box.style.transform = `scale(${1.2 - 0.2 * p})`; // iOS alerts leave with a fade only
+}, { spring: ios.alert, epsilon: 0.001 });
+
+const show = () => { closing = false; alert.to(1); };
+const hide = () => { closing = true; alert.to(0, { onRest: () => { box.hidden = true; } }); };
+```
+
+A page push:
+
+```js
+const page = createSpringValue(0, (p) => {
+  next.style.transform = `translateX(${(1 - p) * 100}%)`;
+  previous.style.transform = `translateX(${-30 * p}%)`;
+  dim.style.opacity = 0.1 * p;
+}, { epsilon: 0.001 });
+page.to(1, { spring: ios.push });
+```
 
 ## One-shot motion in CSS
 

@@ -159,6 +159,7 @@ print(json.dumps({
   "rubber": [s.rubber_band(x, 844) for x in (6, 445, -844)],
   "inverse": [s.rubber_band_inverse(s.rubber_band(x, 844), 844) for x in (6, 445, -844)],
   "timeline": [s.timeline_at([(0, 0), (1, 300), (1.2, 100, s.BOUNCY)], t) for t in (0.5, 1.1, 1.3, 2)],
+  "decay": [*s.decay_at(20, 900, 0.3), s.project(20, 900)],
 }))`;
   const out = JSON.parse(execFileSync('python3', ['-c', script, JSON.stringify(vectors)], { encoding: 'utf8' }));
   vectors.forEach(([response, dampingRatio, a, b, v, t], i) => {
@@ -170,6 +171,8 @@ print(json.dumps({
     near(out.rubber[i], rubberBand(x, 844), 1e-9);
     near(out.inverse[i], x, 1e-6);
   });
+  const thrown = core.decayAt(20, 900, 0.3);
+  [thrown.x, thrown.v, core.project(20, 900)].forEach((v, i) => near(out.decay[i], v, 1e-9));
   const events = [{ at: 0, to: 0 }, { at: 1, to: 300 }, { at: 1.2, to: 100, spring: presets.bouncy }];
   [0.5, 1.1, 1.3, 2].forEach((t, i) => near(out.timeline[i][0], timelineAt(events, t).x, 1e-9));
 });
@@ -222,6 +225,10 @@ test('withSmoothSpring keeps the speed when the direction flips', async () => {
   previous = undefined;
   assert.ok(run(withSmoothSpring(0, { velocity: 900 }), 0, 0, 3000), 'a throw from the target itself comes back');
   assert.equal(previous.current, 0);
+
+  const pushed = withSmoothSpring(0, { spring: { response: 0.3, dampingRatio: 1, impulse: 8.773 } });
+  pushed.onStart(pushed, 400, 0, { finished: true, velocity: 0 });
+  near(pushed.velocity, -400 * 8.773, 1e-6, 'impulse from rest');
 });
 
 test('createSpringValue draws the initial value right away', async () => {
@@ -231,3 +238,101 @@ test('createSpringValue draws the initial value right away', async () => {
   assert.deepEqual(drawn, [420]);
   assert.deepEqual(value.read(), { x: 420, v: 0 });
 });
+
+// ------------------------------------------------------------------ iOS values
+
+const { ios } = await import('../skills/smooth-animation/core/ios.js');
+
+test('rubber band matches UIScrollView offsets read in the simulator (874 pt view, after the 10 pt pan threshold)', () => {
+  for (const [finger, shown] of [[100, 47], [300, 135], [600, 236.67]]) near(rubberBand(finger - 10, 874), shown, 0.17, `${finger} pt`);
+});
+
+test('iOS springs match the stiffness and damping read from UIKit', () => {
+  const measured = {
+    sheet: [333.333, 36.515], sheetFlick: [333.333, 29.212], alert: [522.35, 45.71], keyboard: [555.0265, 47.118],
+    popoverIn: [331.901, 29.149], popoverOut: [283.973, 28.648], switchColorOn: [85.377, 18.48], switchColorOff: [246.74, 31.416], swipeRow: [100, 20],
+  };
+  for (const [name, [stiffness, damping]] of Object.entries(measured)) {
+    const spring = core.toPhysical(ios[name]);
+    near(spring.stiffness / stiffness, 1, 0.006, `${name} stiffness`);
+    near(spring.damping / damping, 1, 0.006, `${name} damping`);
+  }
+});
+
+test('the default UIKit spring (3, 1000, 500) is response 0.344 once clamped, and a crawl if it is not', () => {
+  const raw = core.fromPhysical({ stiffness: 1000, damping: 500, mass: 3 });
+  near(raw.response, 0.344, 0.0005);
+  near(raw.dampingRatio, 4.56, 0.01);
+  near(springAt(ios.sheet, 0, 1, 0, 0.506).x, 0.999, 0.0005);
+  assert.ok(springAt(raw, 0, 1, 0, 0.506).x < 0.7);
+});
+
+test('pageTurn follows the integrator UIKit uses for paging', () => {
+  let [x, v] = [402, 0];
+  for (let i = 1; i <= 600; i++) {
+    v = (v - x * 0.000284858) * 0.970815;
+    x += v;
+    if (i % 16 === 0) near(springAt(ios.pageTurn, 402, 0, 0, i / 960).x, x, 0.8); // 0.2% of the page
+  }
+});
+
+test('decay: projection is Apple\'s formula, and the edge time is exact', () => {
+  near(core.project(0, 1000), 499, 1e-9);
+  near(core.decayAt(0, 1000, 60).x, core.project(0, 1000), 1);
+  const t = core.decayTimeTo(-200, 2400, 0);
+  near(core.decayAt(-200, 2400, t).x, 0, 1e-9);
+  assert.equal(core.decayTimeTo(-2000, 1000, 0), Infinity);
+  assert.equal(core.decayTimeTo(-200, -1000, 0), Infinity);
+});
+
+async function withClock(run) {
+  const { createSpringValue } = await import('../skills/smooth-animation/core/web.js');
+  const original = performance.now;
+  let t = 50;
+  const callbacks = new Set();
+  performance.now = () => t * 1000;
+  const ticker = { add: (f) => callbacks.add(f), remove: (f) => callbacks.delete(f) };
+  const step = (seconds, dt = 0.001) => { for (let i = 0; i < Math.round(seconds / dt); i++) { t += dt; [...callbacks].forEach((f) => f()); } };
+  try { run({ make: (x, options) => createSpringValue(x, () => {}, { viewport: () => 844, ticker, ...options }), step, busy: () => callbacks.size }); }
+  finally { performance.now = original; }
+}
+
+test('a throw into the end hands its speed to the bounce, then rests on the limit', () => withClock(({ make, step, busy }) => {
+  const list = make(-200, { min: -5000, max: 0 });
+  list.fling(2400);
+  let [previous, peak, worst] = [list.read(), 0, 0];
+  for (let i = 0; i < 3000 && busy(); i++) {
+    step(0.001);
+    const now = list.read();
+    worst = Math.max(worst, Math.abs(now.v - previous.v));
+    peak = Math.max(peak, now.x);
+    previous = now;
+  }
+  assert.ok(peak > 40 && peak < 80, `overshoot ${peak}`);
+  assert.ok(worst < 60, `speed jumped by ${worst}`);
+  assert.equal(list.x, 0);
+}));
+
+test('grab, drag past the limit, release and catch: no jumps', () => withClock(({ make, step }) => {
+  const sheet = make(100, { min: 100, max: 600 });
+  sheet.hold();
+  sheet.drag(-260);
+  near(sheet.x, 100 - rubberBand(260, 844), 1e-9);
+  sheet.to(100, { fingerVelocity: -500 });
+  near(sheet.read().v, -500 * core.rubberBandSlope(260, 844), 1e-6);
+  step(0.1);
+  const { x } = sheet.read();
+  sheet.hold();
+  sheet.drag(0);
+  near(sheet.x, x, 1e-9);
+}));
+
+test('impulse is used from rest only', () => withClock(({ make, step }) => {
+  const page = make(400);
+  page.to(0, { spring: ios.push });
+  near(page.read().v, -400 * 8.773, 1e-6);
+  step(0.05);
+  const { v } = page.read();
+  page.to(400, { spring: ios.pop });
+  near(page.read().v, v, 1e-6);
+}));

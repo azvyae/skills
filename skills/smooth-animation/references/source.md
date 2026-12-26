@@ -1,6 +1,8 @@
 # Where the numbers come from
 
-The method comes from a video by **@justinbuilds.mov** on TikTok, "why does iOS feel so nice to use". The video pulls the iOS 27.0 (24A446, iPhone17,3) dyld shared cache with `ipsw` and disassembles UIKitCore. This skill is based on what the video shows. The disassembly was not repeated.
+This file is about the rubber band and the SwiftUI presets. For pages, sheets, alerts, menus, scrolling and controls, the sources are listed at the end of `ios-interactions.md`.
+
+The method comes from a video by **@justinbuilds.mov** on TikTok, "why does iOS feel so nice to use". The video pulls the iOS 27.0 (24A446, iPhone17,3) dyld shared cache with `ipsw` and disassembles UIKitCore. This part of the skill is based on what the video shows. The disassembly was not repeated here, but two other projects read the same 0.55 and the same curve from running iOS 26.2 and iOS 27 simulators.
 
 ## Shown in the video
 
@@ -22,7 +24,7 @@ These follow from the formulas above and are not claims about Apple's code: the 
 
 ## Choices, not math
 
-The 100 ms velocity window, the 500 px/s flick threshold, the rest distance of 0.1 px, and the reduced-motion behaviour. Tune them freely.
+The 100 ms velocity window, the rest distance of 0.1 px, and the reduced-motion behaviour. Tune them freely.
 
 ## Checked against library sources (December 2026)
 

@@ -4,7 +4,7 @@ Same functions and numbers as smooth.js. Time in seconds, velocity in units per 
 """
 
 from dataclasses import dataclass
-from math import cos, exp, hypot, pi, sin, sqrt, copysign
+from math import copysign, cos, exp, hypot, log, pi, sin, sqrt
 from sys import float_info
 
 
@@ -65,6 +65,18 @@ def spring_at(spring, start, to, velocity, t):
     a = x0 - b
     ea, eb = a * exp(slow * t), b * exp(fast * t)
     return to + ea + eb, slow * ea + fast * eb
+
+
+def decay_at(start, velocity, t, rate=0.998):
+    """(position, velocity) `t` seconds after a throw, slowing like UIScrollView."""
+    k = -1000 * log(rate)
+    left = exp(-k * max(0.0, t))
+    return start + velocity / k * (1 - left), velocity * left
+
+
+def project(start, velocity, rate=0.998):
+    """Where a throw would come to rest."""
+    return start + velocity / 1000 * rate / (1 - rate)
 
 
 def timeline_at(events, t, spring=SMOOTH):

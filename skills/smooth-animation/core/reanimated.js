@@ -21,7 +21,8 @@ export function withSmoothSpring(to, options, callback) {
     };
     const onStart = (animation, value, now, previous) => {
       animation.current = value;
-      animation.velocity = velocity ?? previous?.velocity ?? 0;
+      const carried = previous && !previous.finished ? previous.velocity : undefined;
+      animation.velocity = velocity ?? carried ?? (spring.impulse ?? 0) * (to - value);
       setStartTime(animation, now);
     };
     const onFrame = (animation, now) => {

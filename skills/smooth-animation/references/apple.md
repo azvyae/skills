@@ -11,6 +11,8 @@ The system already does most of this. Use it first, and add `core/Smooth.swift` 
 | UIKit, iOS 17 | `UIView.animate(springDuration: 0.5, bounce: 0, initialSpringVelocity: ...)` |
 | UIKit, older | `UISpringTimingParameters(mass: 1, stiffness: 157.91, damping: 25.13, initialVelocity: ...)` with `UIViewPropertyAnimator` |
 
+Pushes, zooms, sheets, alerts and menus: use the real ones. When you must draw your own, take what moves and which spring from `ios-interactions.md`, for example `.spring(response: 0.275, dampingFraction: 1)` for an alert.
+
 `easeInOut` and `linear` are timers: keep them for things like a progress bar. UIKit's initial velocity is relative: points per second divided by the distance still to travel (`target - current`), so guard against a distance of 0.
 
 ## Custom draggable value (SwiftUI, iOS 17)
