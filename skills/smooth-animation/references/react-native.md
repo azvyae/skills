@@ -1,6 +1,6 @@
 # React Native
 
-Copy `core/smooth.js` and `core/reanimated.js` into the project. The functions carry the `'worklet'` directive, so they run on the UI thread. Needs `react-native-reanimated` 3 or 4 and, for drags, `react-native-gesture-handler` 2 or newer.
+Copy `core/smooth.js`, `core/ios.js` and `core/reanimated.js` into the project. The functions carry the `'worklet'` directive, so they run on the UI thread. Needs `react-native-reanimated` 3 or 4 and, for drags, `react-native-gesture-handler` 2 or newer.
 
 **Use `withSmoothSpring`, not `withSpring`, for anything that can be interrupted.** Reanimated's `withSpring` sets the speed to 0 when it points away from the new target (`spring.ts`, `onStart`, seen in 4.9.0). Tapping "close" while a sheet is still opening then stops it dead for a frame.
 
@@ -46,6 +46,8 @@ export function Sheet({ children, min = 0, max = 420 }) {
 ```
 
 `onFinalize` runs even if the pan never became active, so a tap on a moving sheet still lets it finish.
+
+For pages, alerts, menus and sheets, pass a row of `core/ios.js` as the spring and draw it as `ios-interactions.md` describes: `p.value = withSmoothSpring(1, { spring: ios.alert, epsilon: 0.001 })`. React Navigation's native stack already plays the real iOS push.
 
 Opening or closing from a button, at any moment: `y.value = withSmoothSpring(max)`. It keeps the current speed.
 

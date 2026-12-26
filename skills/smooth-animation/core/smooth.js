@@ -1,6 +1,7 @@
-// smooth-animation core: the two pieces of math behind iOS-like motion.
+// smooth-animation core: the three pieces of math behind iOS-like motion.
 //   1. Rubber band: offset = (1 - 1 / (c*x/d + 1)) * d
 //   2. Spring:      m*x'' = -k*x - b*x'   (solved exactly, so any frame rate gives the same motion)
+//   3. Decay:       v(t) = v0 * rate^(1000*t)   (scrolling after the finger lifts)
 //
 // No dependencies, no DOM, no state. Positions are in any unit (px, pt, degrees, 0..1),
 // time is in seconds, velocity is units per second.
@@ -55,6 +56,32 @@ export function boundedVelocity(velocity, raw, min, max, d, c = 0.55) {
   if (raw > max) return velocity * rubberBandSlope(raw - max, d, c);
   if (raw < min) return velocity * rubberBandSlope(raw - min, d, c);
   return velocity;
+}
+
+// ---------------------------------------------------------------------- decay
+
+/** UIScrollView's deceleration: the share of the velocity left after each millisecond. */
+export const deceleration = { normal: 0.998, fast: 0.99 };
+
+/** Position and velocity `t` seconds after a throw. */
+export function decayAt(from, velocity, t, rate = 0.998) {
+  'worklet';
+  const k = -1000 * Math.log(rate);
+  const left = Math.exp(-k * Math.max(0, t));
+  return { x: from + (velocity / k) * (1 - left), v: velocity * left };
+}
+
+/** Seconds until a throw reaches `edge`. Infinity if it stops before that. */
+export function decayTimeTo(from, velocity, edge, rate = 0.998) {
+  'worklet';
+  const left = 1 + (1000 * Math.log(rate) * (edge - from)) / velocity;
+  return left > 0 && left <= 1 ? Math.log(left) / (1000 * Math.log(rate)) : Infinity;
+}
+
+/** Where a throw would come to rest. Pick the snap point nearest to this, not nearest to the finger (WWDC18, session 803). */
+export function project(from, velocity, rate = 0.998) {
+  'worklet';
+  return from + ((velocity / 1000) * rate) / (1 - rate);
 }
 
 // --------------------------------------------------------------------- spring

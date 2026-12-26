@@ -105,6 +105,18 @@ public func rubberBandSlope(_ x: Double, d: Double, c: Double = 0.55) -> Double 
     return c / pow(c * abs(x) / d + 1, 2)
 }
 
+/// Position and velocity `t` seconds after a throw. `rate` is a UIScrollView.DecelerationRate raw value.
+public func decay(from: Double, velocity: Double, t: Double, rate: Double = 0.998) -> (x: Double, v: Double) {
+    let k = -1000 * log(rate)
+    let left = exp(-k * max(0, t))
+    return (from + velocity / k * (1 - left), velocity * left)
+}
+
+/// Where a throw would come to rest. Pick the snap point nearest to this.
+public func project(from: Double, velocity: Double, rate: Double = 0.998) -> Double {
+    from + velocity / 1000 * rate / (1 - rate)
+}
+
 /// The limits of something draggable, e.g. a sheet between two heights. `viewport` is the size on that axis.
 public struct SmoothBounds: Sendable {
     public var min: Double

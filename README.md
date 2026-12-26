@@ -12,10 +12,11 @@ Leave out `-g` to install into the current project only. To install by hand, cop
 
 ## smooth-animation
 
-Motion that feels like an iPhone, in any language. It is two pieces of math:
+Motion that feels like an iPhone, in any language.
 
 - **The UIKit rubber band**, `offset = (1 - 1 / (c*x/d + 1)) * d` with `c = 0.55`. A hyperbola with a ceiling of one screen, not a logarithm.
 - **Springs that keep their velocity**, `m*x'' = -k*x - b*x'`, solved exactly. Grab or reverse something mid-flight and its speed carries on, where a timed animation drops to zero.
+- **How each iOS interaction moves:** page push and swipe back, zoom, sheets, alerts, menus, popovers, carousels, swipe actions, switches. [What moves, on which spring, and how sure the number is](skills/smooth-animation/references/ios-interactions.md).
 
 ```js
 import { rubberBand, presets, startMotion, retarget, motionAt } from './smooth.js';
@@ -28,6 +29,7 @@ motionAt(motion, 0.12).v;                                // 1258: still moving a
 
 | For | Files |
 |---|---|
+| Every platform | [iOS interactions](skills/smooth-animation/references/ios-interactions.md), [`ios.js`](skills/smooth-animation/core/ios.js) |
 | Web: CSS, vanilla JS, React, Vue, Svelte, Motion, GSAP, three.js | [`smooth.js`](skills/smooth-animation/core/smooth.js), [`web.js`](skills/smooth-animation/core/web.js), [`smooth.css`](skills/smooth-animation/core/smooth.css), [guide](skills/smooth-animation/references/web.md) |
 | React Native | [`reanimated.js`](skills/smooth-animation/core/reanimated.js), [guide](skills/smooth-animation/references/react-native.md) |
 | SwiftUI, UIKit | [`Smooth.swift`](skills/smooth-animation/core/Smooth.swift), [guide](skills/smooth-animation/references/apple.md) |
@@ -37,7 +39,7 @@ motionAt(motion, 0.12).v;                                // 1258: still moving a
 
 The files work without an agent too. Copy the one you need.
 
-The idea and the numbers come from a video by [@justinbuilds.mov](https://www.tiktok.com/@justinbuilds.mov), who read them out of UIKitCore in iOS 27. [Sources](skills/smooth-animation/references/source.md) lists what is measured and what is derived. Not affiliated with Apple.
+The idea comes from a video by [@justinbuilds.mov](https://www.tiktok.com/@justinbuilds.mov), who read the rubber band out of UIKitCore in iOS 27. The other iOS values come from Apple's WWDC sessions and from two projects that measured UIKit in the simulator, [meta/astryx](https://github.com/meta/astryx) and [FlClash](https://github.com/concord-net/FlClash). [Sources](skills/smooth-animation/references/source.md) lists what is measured and what is derived. Not affiliated with Apple.
 
 ## Tests
 
@@ -45,7 +47,7 @@ The idea and the numbers come from a video by [@justinbuilds.mov](https://www.ti
 npm test
 ```
 
-Needs Node 22.15 or newer and Python 3. The tests reproduce every number in the video, compare the exact solution with a numerical integration, and check that the Python and After Effects versions agree with the JavaScript.
+Needs Node 22.15 or newer and Python 3. The tests reproduce the numbers in the video and the values measured in UIKit, compare the exact solution with a numerical integration, and check that the Python and After Effects versions agree with the JavaScript.
 
 ## License
 
